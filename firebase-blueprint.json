@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the QA OS",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "qa_lead", "qa_engineer", "developer", "manager"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt"]
+    },
+    "Bug": {
+      "title": "Bug",
+      "description": "A tracked defect or issue",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed", "blocked"] },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "priority": { "type": "string", "enum": ["p0", "p1", "p2", "p3"] },
+        "ownerId": { "type": "string", "description": "UID of the assigned user" },
+        "reporterId": { "type": "string", "description": "UID of the user who reported it" },
+        "releaseId": { "type": "string" },
+        "testCaseId": { "type": "string" },
+        "source": { "type": "string", "enum": ["manual", "verbal", "automated"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "status", "severity", "reporterId", "source", "createdAt", "updatedAt"]
+    },
+    "VerbalIssue": {
+      "title": "Verbal Issue",
+      "description": "An issue extracted from a transcript via AI",
+      "type": "object",
+      "properties": {
+        "transcript": { "type": "string" },
+        "extractedTitle": { "type": "string" },
+        "extractedDescription": { "type": "string" },
+        "confidence": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_review", "converted", "rejected"] },
+        "reporterId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transcript", "extractedTitle", "status", "reporterId", "createdAt"]
+    },
+    "TestCase": {
+      "title": "Test Case",
+      "description": "A test case for traceability",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["passed", "failed", "blocked", "untested"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "status", "createdAt"]
+    },
+    "Release": {
+      "title": "Release",
+      "description": "A software release",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["planning", "testing", "ready", "released"] },
+        "targetDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Users collection"
+    },
+    "/bugs/{bugId}": {
+      "schema": { "$ref": "#/entities/Bug" },
+      "description": "Bugs collection"
+    },
+    "/verbalIssues/{issueId}": {
+      "schema": { "$ref": "#/entities/VerbalIssue" },
+      "description": "Verbal issues awaiting review"
+    },
+    "/testCases/{testCaseId}": {
+      "schema": { "$ref": "#/entities/TestCase" },
+      "description": "Test cases collection"
+    },
+    "/releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/Release" },
+      "description": "Releases collection"
+    }
+  }
+}

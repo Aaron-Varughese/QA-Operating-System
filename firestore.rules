@@ -1,0 +1,134 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        (request.auth.token.email == "Achsa63@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isQaLead() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'qa_lead' || isAdmin());
+    }
+
+    function isTeamMember() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.role in ['admin', 'qa_lead', 'qa_engineer', 'developer', 'manager'] &&
+             data.createdAt is string;
+    }
+
+    function isValidBug(data) {
+      return data.keys().hasAll(['title', 'status', 'severity', 'reporterId', 'source', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() < 5000)) &&
+             data.status in ['open', 'in_progress', 'resolved', 'closed', 'blocked'] &&
+             data.severity in ['critical', 'high', 'medium', 'low'] &&
+             (!('priority' in data) || data.priority in ['p0', 'p1', 'p2', 'p3']) &&
+             (!('ownerId' in data) || data.ownerId is string) &&
+             data.reporterId is string &&
+             (!('releaseId' in data) || data.releaseId is string) &&
+             (!('testCaseId' in data) || data.testCaseId is string) &&
+             data.source in ['manual', 'verbal', 'automated'] &&
+             data.createdAt is string &&
+             data.updatedAt is string;
+    }
+
+    function isValidVerbalIssue(data) {
+      return data.keys().hasAll(['transcript', 'extractedTitle', 'status', 'reporterId', 'createdAt']) &&
+             data.transcript is string && data.transcript.size() > 0 && data.transcript.size() < 10000 &&
+             data.extractedTitle is string && data.extractedTitle.size() > 0 && data.extractedTitle.size() < 200 &&
+             (!('extractedDescription' in data) || (data.extractedDescription is string && data.extractedDescription.size() < 5000)) &&
+             (!('confidence' in data) || data.confidence is number) &&
+             data.status in ['pending_review', 'converted', 'rejected'] &&
+             data.reporterId is string &&
+             data.createdAt is string;
+    }
+
+    function isValidTestCase(data) {
+      return data.keys().hasAll(['title', 'status', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() < 5000)) &&
+             data.status in ['passed', 'failed', 'blocked', 'untested'] &&
+             data.createdAt is string;
+    }
+
+    function isValidRelease(data) {
+      return data.keys().hasAll(['name', 'status', 'createdAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.status in ['planning', 'testing', 'ready', 'released'] &&
+             (!('targetDate' in data) || data.targetDate is string) &&
+             data.createdAt is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated(); // Allow all authenticated users to read profiles for assignment
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
+                    ((request.resource.data.role == 'qa_engineer') || isAdmin());
+      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
+                    ((request.resource.data.role == resource.data.role) || isAdmin()) &&
+                    request.resource.data.uid == resource.data.uid &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /bugs/{bugId} {
+      allow read: if isTeamMember() || isAdmin();
+      allow create: if (isTeamMember() || isAdmin()) && isValidBug(request.resource.data) && 
+                    request.resource.data.reporterId == request.auth.uid;
+      allow update: if (isTeamMember() || isAdmin()) && isValidBug(request.resource.data) &&
+                    request.resource.data.reporterId == resource.data.reporterId &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || isQaLead();
+    }
+
+    match /verbalIssues/{issueId} {
+      allow read: if isTeamMember() || isAdmin();
+      allow create: if (isTeamMember() || isAdmin()) && isValidVerbalIssue(request.resource.data) &&
+                    request.resource.data.reporterId == request.auth.uid;
+      allow update: if (isTeamMember() || isAdmin()) && isValidVerbalIssue(request.resource.data) &&
+                    request.resource.data.reporterId == resource.data.reporterId &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || isQaLead();
+    }
+
+    match /testCases/{testCaseId} {
+      allow read: if isTeamMember() || isAdmin();
+      allow create: if (isTeamMember() || isAdmin()) && isValidTestCase(request.resource.data);
+      allow update: if (isTeamMember() || isAdmin()) && isValidTestCase(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || isQaLead();
+    }
+
+    match /releases/{releaseId} {
+      allow read: if isTeamMember() || isAdmin();
+      allow create: if (isTeamMember() || isAdmin()) && isValidRelease(request.resource.data);
+      allow update: if (isTeamMember() || isAdmin()) && isValidRelease(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || isQaLead();
+    }
+  }
+}

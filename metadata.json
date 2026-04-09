@@ -1,0 +1,5 @@
+{
+  "name": "QA Operating System (QAOS)",
+  "description": "A centralized QA platform for issue tracking, verbal bug capture, traceability, and automated reminders.",
+  "requestFramePermissions": []
+}
